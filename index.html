@@ -6,47 +6,52 @@
 <meta name="description" content="See when a cron expression fires across timezones.">
 <title>Cron × timezone timeline</title>
 <style>
-  :root { color-scheme: dark; }
-  body { font: 14px/1.45 system-ui, sans-serif; background: #0f1115; color: #e6e8ee; margin: 0 auto; max-width: 1000px; padding: 16px; }
+  :root { color-scheme: light; --bg:#ffffff; --fg:#1f2328; --ctl:#f3f4f6; --bd:#c9ced6; --bd2:#8b93a5; --err:#cf222e; --mut:#59636e; --cron:#fdf0ef; --tbd:#d8dce2; --axl:#c4c9d2; --rowl:#dfe3e8; }
+  [data-theme="dark"] { color-scheme: dark; --bg:#0f1115; --fg:#e6e8ee; --ctl:#1a1d24; --bd:#333845; --bd2:#5b6478; --err:#ff7b72; --mut:#8b93a5; --cron:#141821; --tbd:#262b36; --axl:#2a2f3a; --rowl:#22262f; }
+  .axl { stroke: var(--axl); } .rowl { stroke: var(--rowl); } .axt { fill: var(--mut); }
+  #theme { margin-left: auto; }
+  body { font: 14px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--fg); margin: 0 auto; max-width: 1000px; padding: 16px; }
   h1 { font-size: 18px; margin: 0 0 10px; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
   label { display: flex; align-items: center; gap: 6px; }
-  input, select, button { background: #1a1d24; color: inherit; border: 1px solid #333845; border-radius: 6px; padding: 6px 8px; font: inherit; }
-  input:focus, select:focus { outline: 1px solid #5b6478; }
+  input, select, button { background: var(--ctl); color: inherit; border: 1px solid var(--bd); border-radius: 6px; padding: 6px 8px; font: inherit; }
+  input:focus, select:focus { outline: 1px solid var(--bd2); }
   input#cron { flex: 1; min-width: 220px; font-family: ui-monospace, monospace; }
   button { cursor: pointer; }
-  button:hover { border-color: #5b6478; }
-  .err { color: #ff7b72; min-height: 1.2em; margin: 2px 0; }
-  .note { color: #8b93a5; font-size: 12px; margin: 6px 0; }
+  button:hover { border-color: var(--bd2); }
+  .err { color: var(--err); min-height: 1.2em; margin: 2px 0; }
+  .note { color: var(--mut); font-size: 12px; margin: 6px 0; }
   .zone { display: flex; align-items: center; gap: 10px; padding: 2px 0; }
-  .zone.cronrow { background: #141821; box-shadow: inset 2px 0 0 #e5534b; }
+  .zone.cronrow { background: var(--cron); box-shadow: inset 2px 0 0 #e5534b; }
   .zlabel { width: 200px; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .zoff { width: 62px; flex: none; color: #8b93a5; }
-  .zclock { width: 88px; flex: none; color: #8b93a5; font-variant-numeric: tabular-nums; }
+  .zoff { width: 62px; flex: none; color: var(--mut); }
+  .zclock { width: 88px; flex: none; color: var(--mut); font-variant-numeric: tabular-nums; }
   .strip { flex: 1; min-width: 0; }
   .strip svg { display: block; width: 100%; height: 26px; }
-  .del { border: none; background: none; color: #8b93a5; cursor: pointer; padding: 0 4px; font-size: 13px; }
-  .del:hover { color: #ff7b72; }
+  .del { border: none; background: none; color: var(--mut); cursor: pointer; padding: 0; font-size: 13px; width: 22px; flex: none; text-align: center; }
+  .del:hover { color: var(--err); }
   #tbl { overflow-x: auto; }
   table { border-collapse: collapse; margin-top: 12px; font-variant-numeric: tabular-nums; }
-  th, td { border: 1px solid #262b36; padding: 3px 10px; text-align: left; white-space: nowrap; }
-  th { color: #8b93a5; font-weight: 500; }
-  code { background: #1a1d24; padding: 1px 5px; border-radius: 4px; }
+  th, td { border: 1px solid var(--tbd); padding: 3px 10px; text-align: left; white-space: nowrap; }
+  th { color: var(--mut); font-weight: 500; }
+  code { background: var(--ctl); padding: 1px 5px; border-radius: 4px; }
   @media (max-width: 700px) {
     .zone { flex-wrap: wrap; }
     .zlabel, .zoff, .zclock { width: auto; }
     .strip { flex-basis: 100%; }
+    .axisrow .zlabel, .axisrow .zoff, .axisrow .zclock, .axisrow .del { display: none; }
   }
 </style>
 </head>
 <body>
-<h1>Cron × timezone timeline</h1>
+<div class="row"><h1>Cron × timezone timeline</h1><button id="theme" aria-label="Toggle dark theme"></button></div>
 <div class="row">
   <input id="cron" value="*/15 * * * *" spellcheck="false" aria-label="Cron expression" placeholder="cron expression, e.g. */15 * * * *">
-  <label>Cron runs in <input id="crontz" list="tzs" value="UTC" size="13" spellcheck="false" aria-label="Cron timezone"></label>
+  <label>Cron runs in <input id="crontz" list="cronzones" value="UTC" size="13" spellcheck="false" aria-label="Cron timezone"></label>
   <label>Window
     <select id="win" aria-label="Timeline window">
       <option value="86400000">next 24 hours</option>
+      <option value="172800000">next 48 hours</option>
       <option value="604800000">next 7 days</option>
       <option value="2592000000">next 30 days</option>
     </select>
@@ -64,6 +69,7 @@
 <div id="rows"></div>
 <div id="tbl"></div>
 <datalist id="tzs"></datalist>
+<datalist id="cronzones"></datalist>
 
 <script id="logic">
 'use strict';
@@ -87,7 +93,9 @@ function parseField(s, min, max, names, offset) {
   for (let part of s.split(',')) {
     part = part.trim();
     if (!part) return null;
-    const [rng, stepS] = part.split('/');
+    const parts = part.split('/');
+    if (parts.length > 2) return null;
+    const [rng, stepS] = parts;
     if (stepS !== undefined && (!/^\d+$/.test(stepS) || +stepS < 1)) return null;
     const step = stepS === undefined ? 1 : +stepS;
     let a, b;
@@ -182,11 +190,15 @@ function findTriggers(c, tz, from, windowMs, cap) {
   const out = [];
   const end = from + windowMs;
   const secAny = !(c.sec.size === 1 && c.sec.has(0));
-  for (let m = Math.ceil(from / 60000) * 60000; m < end && out.length < cap; m += 60000) {
+  for (let m = Math.floor(from / 60000) * 60000; m < end && out.length < cap; m += 60000) {
     const p = wallParts(m, tz);
     if (!c.min.has(p.min) || !c.hour.has(p.hour) || !c.mon.has(p.month) || !dayOk(c, p)) continue;
-    for (let s = 0; s < 60 && out.length < cap; s++)
-      if (secAny ? c.sec.has(s) : s === 0) out.push(m + s * 1000);
+    for (let s = 0; s < 60 && out.length < cap; s++) {
+      if (secAny ? c.sec.has(s) : s === 0) {
+        const t = m + s * 1000;
+        if (t >= from && t < end) out.push(t);
+      }
+    }
   }
   return out;
 }
@@ -196,7 +208,7 @@ const IANA = (Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') :
   ['UTC', 'Africa/Cairo', 'America/New_York', 'America/Los_Angeles', 'Asia/Dhaka', 'Asia/Dubai',
    'Asia/Kolkata', 'Asia/Jakarta', 'Asia/Shanghai', 'Asia/Singapore', 'Asia/Tokyo', 'Australia/Sydney',
    'Europe/London', 'Europe/Berlin', 'Europe/Istanbul', 'Europe/Moscow', 'Pacific/Auckland']);
-const GMT_RE = /^GMT\s*([+-])?\s*(\d{1,2})(:\d{2})?$/i;
+const GMT_RE = /^(?:GMT|UTC)\s*([+-])?\s*(\d{1,2})(:\d{2})?$/i;
 let tzIndexCache = null;
 function tzIndex() {
   return tzIndexCache ??= new Map(IANA.map(z => [z.toLowerCase(), z]));
@@ -214,9 +226,14 @@ function resolveTz(input) {
   }
   const idx = tzIndex();
   if (idx.has(key)) return { ok: idx.get(key) };
-  const subs = IANA.filter(z => z.toLowerCase().includes(key));
+  const normKey = key.replace(/\s+/g, '_');
+  const subs = IANA.filter(z => z.toLowerCase().includes(normKey));
   if (subs.length === 1) return { ok: subs[0] };
-  if (subs.length > 1) return { err: 'ambiguous — did you mean ' + subs.slice(0, 4).join(', ') + '…?' };
+  if (subs.length > 1) {
+    const exactCity = subs.filter(z => z.toLowerCase().split('/').pop() === normKey);
+    if (exactCity.length === 1) return { ok: exactCity[0] };
+    return { err: 'ambiguous — did you mean ' + subs.slice(0, 4).join(', ') + '…?' };
+  }
   return { err: 'unknown timezone — try "Dhaka", "Asia/Tokyo" or "GMT+6"' };
 }
 </script>
@@ -259,6 +276,7 @@ let cronTz = 'UTC';
 let triggers = [], t0 = 0, winMs = 86400000;
 
 function render() {
+  $("#cronzones").replaceChildren(...[...new Set(["UTC", cronTz, ...zones])].map(z => new Option(z)));
   const list = [{ tz: cronTz, tag: 'cron' }];
   if (cronTz !== 'UTC') list.push({ tz: 'UTC' });
   for (const z of zones) if (z !== cronTz && z !== 'UTC') list.push({ tz: z, del: true });
@@ -286,7 +304,7 @@ function render() {
       b.setAttribute('aria-label', 'remove ' + r.tz);
       b.onclick = () => { zones = zones.filter(z => z !== r.tz); update(); };
       div.append(b);
-    }
+    } else div.append(el('span', 'del')); // keep strip widths identical across rows
     return div;
   }));
 
@@ -296,23 +314,27 @@ function render() {
 
   const AH = 26;
   const ax = svgEl('svg', { viewBox: `0 0 ${W} ${AH}`, style: `width:100%;height:${AH}px;display:block` });
-  ax.append(svgEl('line', { x1: 6, y1: AH - 8, x2: W - 6, y2: AH - 8, stroke: '#2a2f3a' }));
+  ax.append(svgEl('line', { x1: 6, y1: AH - 8, x2: W - 6, y2: AH - 8, class: 'axl' }));
   for (const tk of tickTimes(t0, winMs)) {
-    ax.append(svgEl('line', { x1: x(tk.t), y1: AH - 12, x2: x(tk.t), y2: AH - 4, stroke: '#2a2f3a' }));
-    const txt = svgEl('text', { x: Math.min(Math.max(x(tk.t), 20), W - 20), y: 10, 'font-size': 10, fill: '#8b93a5', 'text-anchor': 'middle' });
+    ax.append(svgEl('line', { x1: x(tk.t), y1: AH - 12, x2: x(tk.t), y2: AH - 4, class: 'axl' }));
+    const txt = svgEl('text', { x: Math.min(Math.max(x(tk.t), 20), W - 20), y: 10, 'font-size': 10, class: 'axt', 'text-anchor': 'middle' });
     txt.textContent = tk.label;
     ax.append(txt);
   }
-  $('#axis').replaceChildren(ax);
+  const axRow = el('div', 'zone axisrow');
+  const axStrip = el('div', 'strip');
+  axStrip.append(ax);
+  axRow.append(el('span', 'zlabel'), el('span', 'zoff'), el('span', 'zclock'), axStrip, el('span', 'del'));
+  $('#axis').replaceChildren(axRow);
 
   for (const svg of svgs) {
     const tz = svg.dataset.tz;
     svg.setAttribute('viewBox', `0 0 ${W} 26`);
-    svg.append(svgEl('line', { x1: 0, y1: 13, x2: W, y2: 13, stroke: '#22262f' }));
+    svg.append(svgEl('line', { x1: 0, y1: 13, x2: W, y2: 13, class: 'rowl' }));
     for (const t of triggers) {
       const dot = svgEl('circle', { cx: x(t).toFixed(1), cy: 13, r: 3.5, fill: '#e5534b' });
       const ti = document.createElementNS(NS, 'title');
-      ti.textContent = `${localStr(t, tz)}\nUTC ${localStr(t, 'UTC')}`;
+      ti.textContent = localStr(t, tz);
       dot.append(ti);
       svg.append(dot);
     }
@@ -338,10 +360,13 @@ function render() {
 function update() {
   let ctz = 'UTC', tzErr = '';
   const parsed = parseCron($('#cron').value);
-  const r = resolveTz($('#crontz').value);
+  const crontzEl = $('#crontz');
+  crontzEl.disabled = !!parsed.tz;
+  crontzEl.title = parsed.tz ? 'Overridden by CRON_TZ=/TZ= in expression' : '';
+  const r = resolveTz(crontzEl.value);
   if (parsed.tz) {                     // expression carries CRON_TZ=/TZ= — it wins
     const rt = resolveTz(parsed.tz);
-    if (rt.ok) { ctz = rt.ok; $('#crontz').value = ctz; } else tzErr = rt.err;
+    if (rt.ok) { ctz = rt.ok; crontzEl.value = ctz; } else tzErr = rt.err;
   } else if (r.ok) ctz = r.ok;
   else tzErr = r.err;
   $('#cronerr').textContent = parsed.error || tzErr;
@@ -376,6 +401,13 @@ function tick() {
   }
 }
 
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  $('#theme').textContent = t === 'dark' ? '☀ Light theme' : '🌙 Dark theme';
+  try { localStorage.setItem('theme', t); } catch {}
+}
+$('#theme').onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+setTheme((() => { try { return localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'; } catch { return 'light'; } })());
 $('#tzs').append(...IANA.map(z => new Option(z)));
 $('#add').onclick = addTz;
 $('#addtz').addEventListener('keydown', e => { if (e.key === 'Enter') addTz(); });

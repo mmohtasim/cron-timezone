@@ -20,6 +20,7 @@ T('field parsing', () => {
   assert.match(api.parseCron('61 * * * *').error, /minute/);
   assert.match(api.parseCron('* * * *').error, /5 fields/);
   assert.match(api.parseCron('*/0 * * * *').error, /minute/);
+  assert.match(api.parseCron('*/2/3 * * * *').error, /minute/);
 });
 
 T('dow 7 == sunday', () => {
@@ -61,10 +62,14 @@ T('monthly cron absent from a 24h window', () => {
 T('seconds cron', () => {
   const out = api.findTriggers(api.parseCron('*/30 * * * * *'), 'UTC', Date.UTC(2026, 0, 1, 0, 0, 0), 60000, 100);
   assert.deepEqual(out, [Date.UTC(2026, 0, 1, 0, 0, 0), Date.UTC(2026, 0, 1, 0, 0, 30)]);
+  // mid-minute start includes :30 of current minute and excludes >= end
+  const out2 = api.findTriggers(api.parseCron('*/30 * * * * *'), 'UTC', Date.UTC(2026, 0, 1, 0, 0, 15), 60000, 100);
+  assert.deepEqual(out2, [Date.UTC(2026, 0, 1, 0, 0, 30), Date.UTC(2026, 0, 1, 0, 1, 0)]);
 });
 
 T('timezone input', () => {
   assert.equal(api.resolveTz('GMT+6').ok, 'Etc/GMT-6');
+  assert.equal(api.resolveTz('UTC+6').ok, 'Etc/GMT-6');
   assert.equal(api.resolveTz('GMT-5').ok, 'Etc/GMT+5');
   assert.equal(api.resolveTz('GMT+06').ok, 'Etc/GMT-6');
   assert.equal(api.resolveTz('gmt').ok, 'UTC');
@@ -73,6 +78,8 @@ T('timezone input', () => {
   assert.equal(api.resolveTz('Asia/Dhaka').ok, 'Asia/Dhaka');
   assert.equal(api.resolveTz('asia/dhaka').ok, 'Asia/Dhaka');
   assert.equal(api.resolveTz('dhaka').ok, 'Asia/Dhaka');
+  assert.equal(api.resolveTz('new york').ok, 'America/New_York');
+  assert.equal(api.resolveTz('lima').ok, 'America/Lima');
   assert.ok(api.resolveTz('asia').err);       // ambiguous
   assert.ok(api.resolveTz('nowhere').err);    // unknown
 });
