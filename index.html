@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="See when a cron expression fires across timezones.">
+<title>Cron × timezone timeline</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font: 14px/1.45 system-ui, sans-serif; background: #0f1115; color: #e6e8ee; margin: 0 auto; max-width: 1000px; padding: 16px; }
+  h1 { font-size: 18px; margin: 0 0 10px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+  label { display: flex; align-items: center; gap: 6px; }
+  input, select, button { background: #1a1d24; color: inherit; border: 1px solid #333845; border-radius: 6px; padding: 6px 8px; font: inherit; }
+  input:focus, select:focus { outline: 1px solid #5b6478; }
+  input#cron { flex: 1; min-width: 220px; font-family: ui-monospace, monospace; }
+  button { cursor: pointer; }
+  button:hover { border-color: #5b6478; }
+  .err { color: #ff7b72; min-height: 1.2em; margin: 2px 0; }
+  .note { color: #8b93a5; font-size: 12px; margin: 6px 0; }
+  .zone { display: flex; align-items: center; gap: 10px; padding: 2px 0; }
+  .zone.cronrow { background: #141821; box-shadow: inset 2px 0 0 #e5534b; }
+  .zlabel { width: 200px; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .zoff { width: 62px; flex: none; color: #8b93a5; }
+  .zclock { width: 88px; flex: none; color: #8b93a5; font-variant-numeric: tabular-nums; }
+  .strip { flex: 1; min-width: 0; }
+  .strip svg { display: block; width: 100%; height: 26px; }
+  .del { border: none; background: none; color: #8b93a5; cursor: pointer; padding: 0 4px; font-size: 13px; }
+  .del:hover { color: #ff7b72; }
+  #tbl { overflow-x: auto; }
+  table { border-collapse: collapse; margin-top: 12px; font-variant-numeric: tabular-nums; }
+  th, td { border: 1px solid #262b36; padding: 3px 10px; text-align: left; white-space: nowrap; }
+  th { color: #8b93a5; font-weight: 500; }
+  code { background: #1a1d24; padding: 1px 5px; border-radius: 4px; }
+  @media (max-width: 700px) {
+    .zone { flex-wrap: wrap; }
+    .zlabel, .zoff, .zclock { width: auto; }
+    .strip { flex-basis: 100%; }
+  }
+</style>
+</head>
+<body>
+<h1>Cron × timezone timeline</h1>
+<div class="row">
+  <input id="cron" value="*/15 * * * *" spellcheck="false" aria-label="Cron expression" placeholder="cron expression, e.g. */15 * * * *">
+  <label>Cron runs in <input id="crontz" list="tzs" value="UTC" size="13" spellcheck="false" aria-label="Cron timezone"></label>
+  <label>Window
+    <select id="win" aria-label="Timeline window">
+      <option value="86400000">next 24 hours</option>
+      <option value="604800000">next 7 days</option>
+      <option value="2592000000">next 30 days</option>
+    </select>
+  </label>
+</div>
+<div class="err" id="cronerr"></div>
+<div class="row">
+  <input id="addtz" list="tzs" size="36" spellcheck="false" placeholder="Add timezone: GMT+6, Dhaka, Asia/Tokyo…" aria-label="Add timezone">
+  <button id="add">Add</button>
+  <span class="err" id="tzerr"></span>
+</div>
+<div class="note">UTC is always shown. The cron expression is interpreted in “Cron runs in” (default UTC; an expression may also start with <code>CRON_TZ=…</code> or <code>TZ=…</code>). Hover a dot for exact times.</div>
+<div class="note" id="axiscap">timeline · UTC</div>
+<div id="axis"></div>
+<div id="rows"></div>
+<div id="tbl"></div>
+<datalist id="tzs"></datalist>
+
+<script id="logic">
+'use strict';
+// ---------- cron parsing ----------
+const DOW_NAMES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const MON_NAMES = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const MACROS = {
+  '@hourly': '0 * * * *', '@daily': '0 0 * * *', '@midnight': '0 0 * * *',
+  '@weekly': '0 0 * * 0', '@monthly': '0 0 1 * *', '@yearly': '0 0 1 1 *', '@annually': '0 0 1 1 *',
+};
+
+function numTok(tok, names, offset) {
+  const t = tok.toLowerCase();
+  if (names) { const i = names.indexOf(t.slice(0, 3)); if (i >= 0) return i + offset; }
+  return /^\d+$/.test(tok) ? +tok : NaN;
+}
+
+// parse one cron field into a Set of ints; null if invalid
+function parseField(s, min, max, names, offset) {
+  const set = new Set();
+  for (let part of s.split(',')) {
+    part = part.trim();
+    if (!part) return null;
+    const [rng, stepS] = part.split('/');
+    if (stepS !== undefined && (!/^\d+$/.test(stepS) || +stepS < 1)) return null;
+    const step = stepS === undefined ? 1 : +stepS;
+    let a, b;
+    if (rng === '*' || rng === '?') { a = min; b = max; }
+    else if (rng.includes('-')) {
+      const i = rng.indexOf('-');
+      a = numTok(rng.slice(0, i), names, offset);
+      b = numTok(rng.slice(i + 1), names, offset);
+    } else {
+      a = b = numTok(rng, names, offset);
+      if (stepS !== undefined) b = max; // "5/15" means 5,20,35,50 (vixie)
+    }
+    if (Number.isNaN(a) || Number.isNaN(b) || a < min || b > max || a > b) return null;
+    for (let v = a; v <= b; v += step) set.add(v);
+  }
+  return set;
+}
+
+// 5 fields (minute hour dom month dow) or 6 (seconds first).
+// Recognizes an optional leading "CRON_TZ=Zone " / "TZ=Zone " and @macros.
+function parseCron(expr) {
+  let e = expr.trim().replace(/\s+/g, ' ');
+  let tz = null;
+  const tm = /^(?:CRON_TZ|TZ)=(\S+) /i.exec(e);
+  if (tm) { tz = tm[1]; e = e.slice(tm[0].length); }
+  if (MACROS[e.toLowerCase()]) e = MACROS[e.toLowerCase()];
+  const f = e.split(' ');
+  const secOff = f.length === 6 ? 1 : 0;
+  if (f.length !== 5 && f.length !== 6)
+    return { error: 'a cron expression has 5 fields (minute hour day month weekday), or 6 with seconds first' };
+  const fields = [
+    ['minute',       parseField(f[0 + secOff], 0, 59)],
+    ['hour',         parseField(f[1 + secOff], 0, 23)],
+    ['day of month', parseField(f[2 + secOff], 1, 31)],
+    ['month',        parseField(f[3 + secOff], 1, 12, MON_NAMES, 1)],
+    ['day of week',  parseField(f[4 + secOff], 0, 7, DOW_NAMES, 0)],
+  ];
+  if (secOff) fields.unshift(['second', parseField(f[0], 0, 59)]);
+  for (const [name, set] of fields) if (!set) return { error: 'invalid ' + name + ' field' };
+  const get = n => fields.find(x => x[0] === n)[1];
+  const dow = get('day of week');
+  if (dow.has(7)) dow.add(0); // 7 == Sunday
+  return {
+    sec: secOff ? get('second') : new Set([0]),
+    min: get('minute'), hour: get('hour'), dom: get('day of month'), mon: get('month'), dow,
+    domRest: f[2 + secOff] !== '*' && f[2 + secOff] !== '?',
+    dowRest: f[4 + secOff] !== '*' && f[4 + secOff] !== '?',
+    tz,
+  };
+}
+
+// standard cron: restricted dom + restricted dow are OR'ed
+function dayOk(c, p) {
+  if (c.domRest && c.dowRest) return c.dom.has(p.day) || c.dow.has(p.dow);
+  if (c.domRest) return c.dom.has(p.day);
+  if (c.dowRest) return c.dow.has(p.dow);
+  return true;
+}
+
+// ---------- timezone wall-clock via native Intl ----------
+const fmts = new Map();
+function fmtFor(tz) {
+  if (!fmts.has(tz)) fmts.set(tz, new Intl.DateTimeFormat('en-US', {
+    timeZone: tz, hourCycle: 'h23', weekday: 'short',
+    year: 'numeric', month: 'numeric', day: 'numeric',
+    hour: 'numeric', minute: 'numeric', second: 'numeric',
+  }));
+  return fmts.get(tz);
+}
+const DOW_NUM = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+function wallParts(ms, tz) {
+  const o = {};
+  for (const p of fmtFor(tz).formatToParts(new Date(ms)))
+    if (p.type !== 'literal') o[p.type] = p.value;
+  return { year: +o.year, month: +o.month, day: +o.day, hour: +o.hour, min: +o.minute, sec: +o.second, dow: DOW_NUM[o.weekday] };
+}
+
+function offsetMin(tz, at) {
+  const m = Math.floor(at / 60000) * 60000;
+  const p = wallParts(m, tz);
+  return Math.round((Date.UTC(p.year, p.month - 1, p.day, p.hour, p.min) - m) / 60000);
+}
+function gmtLabel(min) {
+  if (!min) return 'UTC';
+  const a = Math.abs(min);
+  return 'GMT' + (min < 0 ? '-' : '+') + Math.floor(a / 60) + (a % 60 ? ':' + String(a % 60).padStart(2, '0') : '');
+}
+
+// cron triggers within [from, from+windowMs); fires are UTC instants whose
+// wall clock in `tz` matches the expression (minute step; seconds looped inside)
+function findTriggers(c, tz, from, windowMs, cap) {
+  const out = [];
+  const end = from + windowMs;
+  const secAny = !(c.sec.size === 1 && c.sec.has(0));
+  for (let m = Math.ceil(from / 60000) * 60000; m < end && out.length < cap; m += 60000) {
+    const p = wallParts(m, tz);
+    if (!c.min.has(p.min) || !c.hour.has(p.hour) || !c.mon.has(p.month) || !dayOk(c, p)) continue;
+    for (let s = 0; s < 60 && out.length < cap; s++)
+      if (secAny ? c.sec.has(s) : s === 0) out.push(m + s * 1000);
+  }
+  return out;
+}
+
+// ---------- timezone input: "GMT+6", "Dhaka", "Asia/Tokyo" ----------
+const IANA = (Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') :
+  ['UTC', 'Africa/Cairo', 'America/New_York', 'America/Los_Angeles', 'Asia/Dhaka', 'Asia/Dubai',
+   'Asia/Kolkata', 'Asia/Jakarta', 'Asia/Shanghai', 'Asia/Singapore', 'Asia/Tokyo', 'Australia/Sydney',
+   'Europe/London', 'Europe/Berlin', 'Europe/Istanbul', 'Europe/Moscow', 'Pacific/Auckland']);
+const GMT_RE = /^GMT\s*([+-])?\s*(\d{1,2})(:\d{2})?$/i;
+let tzIndexCache = null;
+function tzIndex() {
+  return tzIndexCache ??= new Map(IANA.map(z => [z.toLowerCase(), z]));
+}
+function resolveTz(input) {
+  const s = input.trim(), key = s.toLowerCase();
+  if (!s) return { err: 'type a timezone' };
+  if (/^(utc|gmt)$/i.test(s)) return { ok: 'UTC' };
+  const m = GMT_RE.exec(s);
+  if (m) {
+    const h = +m[2];
+    if (m[3] || h > 12) return { err: 'GMT offsets here are whole hours −12…+12; for others use the area name (e.g. Asia/Kolkata)' };
+    if (!h) return { ok: 'UTC' };
+    return { ok: 'Etc/GMT' + (m[1] === '-' ? '+' : '-') + h }; // POSIX sign inversion
+  }
+  const idx = tzIndex();
+  if (idx.has(key)) return { ok: idx.get(key) };
+  const subs = IANA.filter(z => z.toLowerCase().includes(key));
+  if (subs.length === 1) return { ok: subs[0] };
+  if (subs.length > 1) return { err: 'ambiguous — did you mean ' + subs.slice(0, 4).join(', ') + '…?' };
+  return { err: 'unknown timezone — try "Dhaka", "Asia/Tokyo" or "GMT+6"' };
+}
+</script>
+
+<script>
+'use strict';
+const NS = 'http://www.w3.org/2000/svg';
+const CAP = 500;
+const $ = s => document.querySelector(s);
+function el(tag, cls) { const e = document.createElement(tag); if (cls) e.className = cls; return e; }
+function svgEl(tag, attrs) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  return e;
+}
+const note = s => Object.assign(el('div', 'note'), { textContent: s });
+
+const locals = new Map();
+function localStr(t, tz) {
+  if (!locals.has(tz)) locals.set(tz, new Intl.DateTimeFormat('en-GB', {
+    timeZone: tz, hourCycle: 'h23', weekday: 'short', day: 'numeric', month: 'short',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }));
+  return locals.get(tz).format(new Date(t));
+}
+
+function tickTimes(t0, winMs) {
+  const steps = [3600000, 7200000, 10800000, 21600000, 86400000, 172800000, 604800000];
+  const step = steps.find(s => winMs / s <= 14) ?? 604800000;
+  const hm = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', hourCycle: 'h23', hour: '2-digit', minute: '2-digit' });
+  const dm = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' });
+  const out = [];
+  for (let t = Math.ceil(t0 / step) * step; t <= t0 + winMs; t += step)
+    out.push({ t, label: step >= 86400000 ? dm.format(new Date(t)) : hm.format(new Date(t)) });
+  return out;
+}
+
+let zones = ['Asia/Dhaka'];
+let cronTz = 'UTC';
+let triggers = [], t0 = 0, winMs = 86400000;
+
+function render() {
+  const list = [{ tz: cronTz, tag: 'cron' }];
+  if (cronTz !== 'UTC') list.push({ tz: 'UTC' });
+  for (const z of zones) if (z !== cronTz && z !== 'UTC') list.push({ tz: z, del: true });
+
+  const rowsEl = $('#rows');
+  const svgs = [];
+  rowsEl.replaceChildren(...list.map(r => {
+    const div = el('div', 'zone' + (r.tag === 'cron' ? ' cronrow' : ''));
+    const lab = el('span', 'zlabel');
+    lab.textContent = r.tz + (r.tag ? ' · ' + r.tag : '');
+    const off = el('span', 'zoff');
+    off.textContent = gmtLabel(offsetMin(r.tz, Date.now()));
+    const clock = el('span', 'zclock');
+    clock.dataset.tz = r.tz;
+    const strip = el('div', 'strip');
+    const svg = document.createElementNS(NS, 'svg');
+    svg.dataset.tz = r.tz;
+    strip.append(svg);
+    svgs.push(svg);
+    div.append(lab, off, clock, strip);
+    if (r.del) {
+      const b = el('button', 'del');
+      b.textContent = '✕';
+      b.title = 'remove';
+      b.setAttribute('aria-label', 'remove ' + r.tz);
+      b.onclick = () => { zones = zones.filter(z => z !== r.tz); update(); };
+      div.append(b);
+    }
+    return div;
+  }));
+
+  const W = svgs.length ? svgs[0].clientWidth : 0;
+  if (!W) return;
+  const x = t => (t - t0) / winMs * W;
+
+  const AH = 26;
+  const ax = svgEl('svg', { viewBox: `0 0 ${W} ${AH}`, style: `width:100%;height:${AH}px;display:block` });
+  ax.append(svgEl('line', { x1: 6, y1: AH - 8, x2: W - 6, y2: AH - 8, stroke: '#2a2f3a' }));
+  for (const tk of tickTimes(t0, winMs)) {
+    ax.append(svgEl('line', { x1: x(tk.t), y1: AH - 12, x2: x(tk.t), y2: AH - 4, stroke: '#2a2f3a' }));
+    const txt = svgEl('text', { x: Math.min(Math.max(x(tk.t), 20), W - 20), y: 10, 'font-size': 10, fill: '#8b93a5', 'text-anchor': 'middle' });
+    txt.textContent = tk.label;
+    ax.append(txt);
+  }
+  $('#axis').replaceChildren(ax);
+
+  for (const svg of svgs) {
+    const tz = svg.dataset.tz;
+    svg.setAttribute('viewBox', `0 0 ${W} 26`);
+    svg.append(svgEl('line', { x1: 0, y1: 13, x2: W, y2: 13, stroke: '#22262f' }));
+    for (const t of triggers) {
+      const dot = svgEl('circle', { cx: x(t).toFixed(1), cy: 13, r: 3.5, fill: '#e5534b' });
+      const ti = document.createElementNS(NS, 'title');
+      ti.textContent = `${localStr(t, tz)}\nUTC ${localStr(t, 'UTC')}`;
+      dot.append(ti);
+      svg.append(dot);
+    }
+  }
+
+  const tblEl = $('#tbl');
+  if (!triggers.length) { tblEl.replaceChildren(note('no triggers in this window')); return; }
+  const cols = list.map(r => r.tz);
+  const table = el('table');
+  const hr = el('tr');
+  for (const cz of cols) { const th = el('th'); th.textContent = cz; hr.append(th); }
+  table.append(hr);
+  for (const t of triggers.slice(0, 10)) {
+    const tr = el('tr');
+    for (const cz of cols) { const td = el('td'); td.textContent = localStr(t, cz); tr.append(td); }
+    table.append(tr);
+  }
+  tblEl.replaceChildren(table);
+  if (triggers.length > 10) tblEl.append(note(`showing first 10 of ${triggers.length} triggers`));
+  if (triggers.length === CAP) tblEl.append(note(`capped at ${CAP} marks — this expression fires very often`));
+}
+
+function update() {
+  let ctz = 'UTC', tzErr = '';
+  const parsed = parseCron($('#cron').value);
+  const r = resolveTz($('#crontz').value);
+  if (parsed.tz) {                     // expression carries CRON_TZ=/TZ= — it wins
+    const rt = resolveTz(parsed.tz);
+    if (rt.ok) { ctz = rt.ok; $('#crontz').value = ctz; } else tzErr = rt.err;
+  } else if (r.ok) ctz = r.ok;
+  else tzErr = r.err;
+  $('#cronerr').textContent = parsed.error || tzErr;
+  if (parsed.error || tzErr) return;   // keep last good render, show the error
+  cronTz = ctz;
+  t0 = Date.now();
+  winMs = +$('#win').value;
+  triggers = findTriggers(parsed, cronTz, t0, winMs, CAP);
+  render();
+}
+
+let debounce;
+const stateChange = () => { clearTimeout(debounce); debounce = setTimeout(update, 250); };
+
+function addTz() {
+  const r = resolveTz($('#addtz').value);
+  $('#tzerr').textContent = r.ok ? '' : r.err;
+  if (!r.ok) return;
+  if (!zones.includes(r.ok) && r.ok !== cronTz) zones.push(r.ok);
+  $('#addtz').value = '';
+  update();
+}
+
+// live clocks per row
+const clockFmts = new Map();
+function tick() {
+  const now = new Date();
+  for (const c of document.querySelectorAll('.zclock')) {
+    const tz = c.dataset.tz;
+    if (!clockFmts.has(tz)) clockFmts.set(tz, new Intl.DateTimeFormat('en-GB', { timeZone: tz, hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    c.textContent = clockFmts.get(tz).format(now);
+  }
+}
+
+$('#tzs').append(...IANA.map(z => new Option(z)));
+$('#add').onclick = addTz;
+$('#addtz').addEventListener('keydown', e => { if (e.key === 'Enter') addTz(); });
+for (const id of ['cron', 'crontz', 'win']) $('#' + id).addEventListener('input', stateChange);
+addEventListener('resize', render);
+update();
+setInterval(update, 60000); // window is relative to "now"
+tick();
+setInterval(tick, 1000);
+</script>
+</body>
+</html>
