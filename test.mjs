@@ -4,7 +4,7 @@ import assert from 'node:assert';
 
 const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 const code = html.match(/<script id="logic">([\s\S]*?)<\/script>/)[1];
-const api = new Function(code + ';return { parseCron, findTriggers, resolveTz, wallParts, offsetMin, gmtLabel };')();
+const api = new Function(code + ';return { parseCron, findTriggers, resolveTz, wallParts, offsetMin, gmtLabel, PLACES };')();
 
 const sortSet = s => [...s].sort((a, b) => a - b);
 const T = (name, fn) => { fn(); console.log('ok -', name); };
@@ -82,6 +82,16 @@ T('timezone input', () => {
   assert.equal(api.resolveTz('lima').ok, 'America/Lima');
   assert.ok(api.resolveTz('asia').err);       // ambiguous
   assert.ok(api.resolveTz('nowhere').err);    // unknown
+});
+
+T('countries and cities', () => {
+  assert.equal(api.resolveTz('Honduras').ok, 'America/Tegucigalpa');
+  assert.equal(api.resolveTz('bangladesh').ok, 'Asia/Dhaka');
+  assert.equal(api.resolveTz('Montréal').ok, 'America/Toronto');
+  assert.equal(api.resolveTz('san  francisco').ok, 'America/Los_Angeles');
+  assert.equal(api.resolveTz('India').ok, 'Asia/Kolkata');   // was ambiguous with Indian/*
+  assert.match(api.resolveTz('Canada').err, /several timezones.*Toronto/);
+  for (const zs of api.PLACES.values()) for (const z of zs) new Intl.DateTimeFormat('en', { timeZone: z }); // throws if invalid
 });
 
 T('offset math', () => {
