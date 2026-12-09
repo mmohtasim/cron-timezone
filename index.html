@@ -16,7 +16,22 @@
   label { display: flex; align-items: center; gap: 6px; }
   input, select, button { background: var(--ctl); color: inherit; border: 1px solid var(--bd); border-radius: 6px; padding: 6px 8px; font: inherit; }
   input:focus, select:focus { outline: 1px solid var(--bd2); }
-  input#cron { flex: 1; min-width: 220px; font-family: ui-monospace, monospace; }
+  input#cron { font-family: ui-monospace, monospace; }
+  header { display: flex; align-items: baseline; gap: 12px; }
+  .lede { color: var(--mut); margin: 0 0 16px; }
+  h2 { font-size: 14px; margin: 24px 0 6px; }
+  .fields { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+  label.field { flex-direction: column; align-items: stretch; gap: 3px; font-size: 12px; color: var(--mut); }
+  .field input, .field select { font-size: 14px; color: var(--fg); }
+  .field.grow { flex: 1; min-width: 220px; }
+  .link { background: none; border: none; padding: 0; color: var(--mut); text-decoration: underline; text-underline-offset: 2px; font-size: 12px; }
+  .link:hover { color: var(--fg); }
+  .examples { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--mut); margin: 6px 0 0; }
+  .next { margin: 6px 0 0; }
+  .help { margin-top: 28px; color: var(--mut); }
+  .help summary { cursor: pointer; color: var(--fg); }
+  .help pre { font: 12px/1.35 ui-monospace, monospace; margin: 10px 0; }
+  footer { margin-top: 28px; }
   button { cursor: pointer; }
   button:hover { border-color: var(--bd2); }
   .err { color: var(--err); min-height: 1.2em; margin: 2px 0; }
@@ -44,12 +59,21 @@
 </style>
 </head>
 <body>
-<div class="row"><h1>Cron × timezone timeline</h1><button id="theme" aria-label="Toggle dark theme"></button></div>
-<div class="row">
-  <input id="cron" value="*/15 * * * *" spellcheck="false" aria-label="Cron expression" placeholder="cron expression, e.g. */15 * * * *">
-  <label>Cron runs in <input id="crontz" list="cronzones" value="UTC" size="13" spellcheck="false" aria-label="Cron timezone"></label>
-  <label>Window
-    <select id="win" aria-label="Timeline window">
+<header>
+  <h1>Cron × timezone timeline</h1>
+  <button id="theme" class="link"></button>
+</header>
+<p class="lede">Paste a cron expression to see when it runs in UTC, in your local time and in any other timezone you add.</p>
+
+<div class="fields">
+  <label class="field grow">Cron expression
+    <input id="cron" value="*/15 * * * *" spellcheck="false" placeholder="*/15 * * * *">
+  </label>
+  <label class="field">Timezone the job runs in
+    <input id="crontz" list="cronzones" value="UTC" size="26" spellcheck="false">
+  </label>
+  <label class="field">Show
+    <select id="win">
       <option value="86400000">next 24 hours</option>
       <option value="172800000">next 48 hours</option>
       <option value="604800000">next 7 days</option>
@@ -57,17 +81,44 @@
     </select>
   </label>
 </div>
+<div class="examples">Examples:
+  <button class="link" data-cron="*/15 * * * *">every 15 min</button>
+  <button class="link" data-cron="0 * * * *">hourly</button>
+  <button class="link" data-cron="0 9 * * 1-5">9:00 on weekdays</button>
+  <button class="link" data-cron="0 0 * * *">midnight daily</button>
+  <button class="link" data-cron="0 6 1 * *">6:00 on the 1st</button>
+</div>
 <div class="err" id="cronerr"></div>
+<p class="next" id="next"></p>
+
+<h2>Timeline</h2>
 <div class="row">
-  <input id="addtz" list="tzs" size="36" spellcheck="false" placeholder="Add timezone: GMT+6, Dhaka, Asia/Tokyo…" aria-label="Add timezone">
+  <input id="addtz" list="tzs" size="36" spellcheck="false" placeholder="Add a timezone: Honduras, Montreal, GMT+6…" aria-label="Add a timezone">
   <button id="add">Add</button>
   <span class="err" id="tzerr"></span>
 </div>
-<div class="note">UTC is always shown. The cron expression is interpreted in “Cron runs in” (default UTC; an expression may also start with <code>CRON_TZ=…</code> or <code>TZ=…</code>). Hover a dot for exact times.</div>
-<div class="note" id="axiscap">timeline · UTC</div>
+<div class="note">UTC is always shown. Hover a dot for the exact time.</div>
 <div id="axis"></div>
 <div id="rows"></div>
+
+<h2>Upcoming runs</h2>
 <div id="tbl"></div>
+
+<details class="help">
+  <summary>Cron syntax help</summary>
+<pre>┌───────── minute        0-59
+│ ┌─────── hour          0-23
+│ │ ┌───── day of month  1-31
+│ │ │ ┌─── month         1-12 or jan-dec
+│ │ │ │ ┌─ day of week   0-7 or sun-sat (0 and 7 are both Sunday)
+* * * * *</pre>
+  <p><code>*</code> any value, <code>1,15</code> a list, <code>mon-fri</code> a range, <code>*/10</code> every 10th.
+  With six fields, the first one is seconds. Shortcuts like <code>@hourly</code>, <code>@daily</code> and <code>@weekly</code> work too.</p>
+  <p>If both day of month and day of week are set, the job runs when <em>either</em> one matches. That's how standard cron behaves, and it surprises people.</p>
+  <p>You can start the expression with <code>CRON_TZ=Asia/Dhaka</code> (or <code>TZ=</code>) and it overrides the timezone box.</p>
+  <p>Timezones can be typed as a country (Honduras), a city (Montreal), an IANA name (America/Tegucigalpa) or an offset (GMT+6).</p>
+</details>
+<footer class="note">Everything runs in your browser. Nothing is sent anywhere.</footer>
 <datalist id="tzs"></datalist>
 <datalist id="cronzones"></datalist>
 
@@ -208,6 +259,13 @@ const IANA = (Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') :
   ['UTC', 'Africa/Cairo', 'America/New_York', 'America/Los_Angeles', 'Asia/Dhaka', 'Asia/Dubai',
    'Asia/Kolkata', 'Asia/Jakarta', 'Asia/Shanghai', 'Asia/Singapore', 'Asia/Tokyo', 'Australia/Sydney',
    'Europe/London', 'Europe/Berlin', 'Europe/Istanbul', 'Europe/Moscow', 'Pacific/Auckland']);
+// country/city -> IANA zone(s). Countries generated from tzdata zone.tab + iso3166.tab
+// (multi-zone countries keep their first 4 zones, only used to suggest cities); cities/aliases hand-picked; CITY_DATA entries override countries.
+const PLACE_DATA = 'Andorra=Europe/Andorra;United Arab Emirates=Asia/Dubai;Afghanistan=Asia/Kabul;Antigua & Barbuda=America/Antigua;Anguilla=America/Anguilla;Albania=Europe/Tirane;Armenia=Asia/Yerevan;Angola=Africa/Luanda;Antarctica=Antarctica/McMurdo,Antarctica/Casey,Antarctica/Davis,Antarctica/DumontDUrville;Argentina=America/Argentina/Buenos_Aires,America/Argentina/Cordoba,America/Argentina/Salta,America/Argentina/Jujuy;Samoa (American)=Pacific/Pago_Pago;Austria=Europe/Vienna;Australia=Australia/Lord_Howe,Antarctica/Macquarie,Australia/Hobart,Australia/Melbourne;Aruba=America/Aruba;Åland Islands=Europe/Mariehamn;Azerbaijan=Asia/Baku;Bosnia & Herzegovina=Europe/Sarajevo;Barbados=America/Barbados;Bangladesh=Asia/Dhaka;Belgium=Europe/Brussels;Burkina Faso=Africa/Ouagadougou;Bulgaria=Europe/Sofia;Bahrain=Asia/Bahrain;Burundi=Africa/Bujumbura;Benin=Africa/Porto-Novo;St Barthelemy=America/St_Barthelemy;Bermuda=Atlantic/Bermuda;Brunei=Asia/Brunei;Bolivia=America/La_Paz;Caribbean NL=America/Kralendijk;Brazil=America/Noronha,America/Belem,America/Fortaleza,America/Recife;Bahamas=America/Nassau;Bhutan=Asia/Thimphu;Botswana=Africa/Gaborone;Belarus=Europe/Minsk;Belize=America/Belize;Canada=America/St_Johns,America/Halifax,America/Glace_Bay,America/Moncton;Cocos (Keeling) Islands=Indian/Cocos;Congo (Dem. Rep.)=Africa/Kinshasa,Africa/Lubumbashi;Central African Rep.=Africa/Bangui;Congo (Rep.)=Africa/Brazzaville;Switzerland=Europe/Zurich;Côte d’Ivoire=Africa/Abidjan;Cook Islands=Pacific/Rarotonga;Chile=America/Santiago,America/Coyhaique,America/Punta_Arenas,Pacific/Easter;Cameroon=Africa/Douala;China=Asia/Shanghai,Asia/Urumqi;Colombia=America/Bogota;Costa Rica=America/Costa_Rica;Cuba=America/Havana;Cape Verde=Atlantic/Cape_Verde;Curaçao=America/Curacao;Christmas Island=Indian/Christmas;Cyprus=Asia/Nicosia,Asia/Famagusta;Czech Republic=Europe/Prague;Germany=Europe/Berlin,Europe/Busingen;Djibouti=Africa/Djibouti;Denmark=Europe/Copenhagen;Dominica=America/Dominica;Dominican Republic=America/Santo_Domingo;Algeria=Africa/Algiers;Ecuador=America/Guayaquil,Pacific/Galapagos;Estonia=Europe/Tallinn;Egypt=Africa/Cairo;Western Sahara=Africa/El_Aaiun;Eritrea=Africa/Asmara;Spain=Europe/Madrid,Africa/Ceuta,Atlantic/Canary;Ethiopia=Africa/Addis_Ababa;Finland=Europe/Helsinki;Fiji=Pacific/Fiji;Falkland Islands=Atlantic/Stanley;Micronesia=Pacific/Chuuk,Pacific/Pohnpei,Pacific/Kosrae;Faroe Islands=Atlantic/Faroe;France=Europe/Paris;Gabon=Africa/Libreville;Britain (UK)=Europe/London;Grenada=America/Grenada;Georgia=Asia/Tbilisi;French Guiana=America/Cayenne;Guernsey=Europe/Guernsey;Ghana=Africa/Accra;Gibraltar=Europe/Gibraltar;Greenland=America/Nuuk,America/Danmarkshavn,America/Scoresbysund,America/Thule;Gambia=Africa/Banjul;Guinea=Africa/Conakry;Guadeloupe=America/Guadeloupe;Equatorial Guinea=Africa/Malabo;Greece=Europe/Athens;South Georgia & the South Sandwich Islands=Atlantic/South_Georgia;Guatemala=America/Guatemala;Guam=Pacific/Guam;Guinea-Bissau=Africa/Bissau;Guyana=America/Guyana;Hong Kong=Asia/Hong_Kong;Honduras=America/Tegucigalpa;Croatia=Europe/Zagreb;Haiti=America/Port-au-Prince;Hungary=Europe/Budapest;Indonesia=Asia/Jakarta,Asia/Pontianak,Asia/Makassar,Asia/Jayapura;Ireland=Europe/Dublin;Israel=Asia/Jerusalem;Isle of Man=Europe/Isle_of_Man;India=Asia/Kolkata;British Indian Ocean Territory=Indian/Chagos;Iraq=Asia/Baghdad;Iran=Asia/Tehran;Iceland=Atlantic/Reykjavik;Italy=Europe/Rome;Jersey=Europe/Jersey;Jamaica=America/Jamaica;Jordan=Asia/Amman;Japan=Asia/Tokyo;Kenya=Africa/Nairobi;Kyrgyzstan=Asia/Bishkek;Cambodia=Asia/Phnom_Penh;Kiribati=Pacific/Tarawa,Pacific/Kanton,Pacific/Kiritimati;Comoros=Indian/Comoro;St Kitts & Nevis=America/St_Kitts;Korea (North)=Asia/Pyongyang;Korea (South)=Asia/Seoul;Kuwait=Asia/Kuwait;Cayman Islands=America/Cayman;Kazakhstan=Asia/Almaty,Asia/Qyzylorda,Asia/Qostanay,Asia/Aqtobe;Laos=Asia/Vientiane;Lebanon=Asia/Beirut;St Lucia=America/St_Lucia;Liechtenstein=Europe/Vaduz;Sri Lanka=Asia/Colombo;Liberia=Africa/Monrovia;Lesotho=Africa/Maseru;Lithuania=Europe/Vilnius;Luxembourg=Europe/Luxembourg;Latvia=Europe/Riga;Libya=Africa/Tripoli;Morocco=Africa/Casablanca;Monaco=Europe/Monaco;Moldova=Europe/Chisinau;Montenegro=Europe/Podgorica;St Martin (French)=America/Marigot;Madagascar=Indian/Antananarivo;Marshall Islands=Pacific/Majuro,Pacific/Kwajalein;North Macedonia=Europe/Skopje;Mali=Africa/Bamako;Myanmar (Burma)=Asia/Yangon;Mongolia=Asia/Ulaanbaatar,Asia/Hovd;Macau=Asia/Macau;Northern Mariana Islands=Pacific/Saipan;Martinique=America/Martinique;Mauritania=Africa/Nouakchott;Montserrat=America/Montserrat;Malta=Europe/Malta;Mauritius=Indian/Mauritius;Maldives=Indian/Maldives;Malawi=Africa/Blantyre;Mexico=America/Mexico_City,America/Cancun,America/Merida,America/Monterrey;Malaysia=Asia/Kuala_Lumpur,Asia/Kuching;Mozambique=Africa/Maputo;Namibia=Africa/Windhoek;New Caledonia=Pacific/Noumea;Niger=Africa/Niamey;Norfolk Island=Pacific/Norfolk;Nigeria=Africa/Lagos;Nicaragua=America/Managua;Netherlands=Europe/Amsterdam;Norway=Europe/Oslo;Nepal=Asia/Kathmandu;Nauru=Pacific/Nauru;Niue=Pacific/Niue;New Zealand=Pacific/Auckland,Pacific/Chatham;Oman=Asia/Muscat;Panama=America/Panama;Peru=America/Lima;French Polynesia=Pacific/Tahiti,Pacific/Marquesas,Pacific/Gambier;Papua New Guinea=Pacific/Port_Moresby,Pacific/Bougainville;Philippines=Asia/Manila;Pakistan=Asia/Karachi;Poland=Europe/Warsaw;St Pierre & Miquelon=America/Miquelon;Pitcairn=Pacific/Pitcairn;Puerto Rico=America/Puerto_Rico;Palestine=Asia/Gaza,Asia/Hebron;Portugal=Europe/Lisbon,Atlantic/Madeira,Atlantic/Azores;Palau=Pacific/Palau;Paraguay=America/Asuncion;Qatar=Asia/Qatar;Réunion=Indian/Reunion;Romania=Europe/Bucharest;Serbia=Europe/Belgrade;Russia=Europe/Kaliningrad,Europe/Moscow,Europe/Kirov,Europe/Volgograd;Ukraine=Europe/Simferopol,Europe/Kyiv;Rwanda=Africa/Kigali;Saudi Arabia=Asia/Riyadh;Solomon Islands=Pacific/Guadalcanal;Seychelles=Indian/Mahe;Sudan=Africa/Khartoum;Sweden=Europe/Stockholm;Singapore=Asia/Singapore;St Helena=Atlantic/St_Helena;Slovenia=Europe/Ljubljana;Svalbard & Jan Mayen=Arctic/Longyearbyen;Slovakia=Europe/Bratislava;Sierra Leone=Africa/Freetown;San Marino=Europe/San_Marino;Senegal=Africa/Dakar;Somalia=Africa/Mogadishu;Suriname=America/Paramaribo;South Sudan=Africa/Juba;Sao Tome & Principe=Africa/Sao_Tome;El Salvador=America/El_Salvador;St Maarten (Dutch)=America/Lower_Princes;Syria=Asia/Damascus;Eswatini (Swaziland)=Africa/Mbabane;Turks & Caicos Is=America/Grand_Turk;Chad=Africa/Ndjamena;French S. Terr.=Indian/Kerguelen;Togo=Africa/Lome;Thailand=Asia/Bangkok;Tajikistan=Asia/Dushanbe;Tokelau=Pacific/Fakaofo;East Timor=Asia/Dili;Turkmenistan=Asia/Ashgabat;Tunisia=Africa/Tunis;Tonga=Pacific/Tongatapu;Turkey=Europe/Istanbul;Trinidad & Tobago=America/Port_of_Spain;Tuvalu=Pacific/Funafuti;Taiwan=Asia/Taipei;Tanzania=Africa/Dar_es_Salaam;Uganda=Africa/Kampala;US minor outlying islands=Pacific/Midway,Pacific/Wake;United States=America/New_York,America/Detroit,America/Kentucky/Louisville,America/Kentucky/Monticello;Uruguay=America/Montevideo;Uzbekistan=Asia/Samarkand,Asia/Tashkent;Vatican City=Europe/Vatican;St Vincent=America/St_Vincent;Venezuela=America/Caracas;Virgin Islands (UK)=America/Tortola;Virgin Islands (US)=America/St_Thomas;Vietnam=Asia/Ho_Chi_Minh;Vanuatu=Pacific/Efate;Wallis & Futuna=Pacific/Wallis;Samoa (western)=Pacific/Apia;Yemen=Asia/Aden;Mayotte=Indian/Mayotte;South Africa=Africa/Johannesburg;Zambia=Africa/Lusaka;Zimbabwe=Africa/Harare';
+const CITY_DATA = 'United States=America/New_York,America/Chicago,America/Denver,America/Los_Angeles;USA=America/New_York,America/Chicago,America/Denver,America/Los_Angeles;Canada=America/Toronto,America/Vancouver,America/Edmonton,America/Halifax;Australia=Australia/Sydney,Australia/Brisbane,Australia/Adelaide,Australia/Perth;Brazil=America/Sao_Paulo,America/Manaus,America/Noronha,America/Rio_Branco;Russia=Europe/Moscow,Europe/Kaliningrad,Asia/Yekaterinburg,Asia/Vladivostok;Germany=Europe/Berlin;China=Asia/Shanghai;Spain=Europe/Madrid;Portugal=Europe/Lisbon;Malaysia=Asia/Kuala_Lumpur;New Zealand=Pacific/Auckland;Chile=America/Santiago;Ukraine=Europe/Kyiv;Uzbekistan=Asia/Tashkent;Ecuador=America/Guayaquil;Cyprus=Asia/Nicosia;UK=Europe/London;United Kingdom=Europe/London;England=Europe/London;South Korea=Asia/Seoul;North Korea=Asia/Pyongyang;Montreal=America/Toronto;Ottawa=America/Toronto;Quebec City=America/Toronto;Calgary=America/Edmonton;Washington DC=America/New_York;Boston=America/New_York;Miami=America/New_York;Atlanta=America/New_York;Philadelphia=America/New_York;Charlotte=America/New_York;Dallas=America/Chicago;Houston=America/Chicago;Austin=America/Chicago;Minneapolis=America/Chicago;Salt Lake City=America/Denver;San Francisco=America/Los_Angeles;Seattle=America/Los_Angeles;San Diego=America/Los_Angeles;Las Vegas=America/Los_Angeles;San Pedro Sula=America/Tegucigalpa;Santiago de los Caballeros=America/Santo_Domingo;Rio de Janeiro=America/Sao_Paulo;Brasilia=America/Sao_Paulo;Beijing=Asia/Shanghai;Shenzhen=Asia/Shanghai;Guangzhou=Asia/Shanghai;Delhi=Asia/Kolkata;Mumbai=Asia/Kolkata;Bangalore=Asia/Kolkata;Chennai=Asia/Kolkata;Hyderabad=Asia/Kolkata;Chittagong=Asia/Dhaka;Hanoi=Asia/Ho_Chi_Minh;Osaka=Asia/Tokyo;Abu Dhabi=Asia/Dubai;Islamabad=Asia/Karachi;Lahore=Asia/Karachi;Canberra=Australia/Sydney;Wellington=Pacific/Auckland;Frankfurt=Europe/Berlin;Munich=Europe/Berlin;Milan=Europe/Rome;Barcelona=Europe/Madrid;Geneva=Europe/Zurich;St Petersburg=Europe/Moscow;Cape Town=Africa/Johannesburg';
+const fold = s => s.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
+const PLACES = new Map((PLACE_DATA + ';' + CITY_DATA).split(';').map(e => { const [n, z] = e.split('='); return [n, z.split(',')]; }));
+const placeIndex = new Map([...PLACES].map(([n, z]) => [fold(n), z]));
 const GMT_RE = /^(?:GMT|UTC)\s*([+-])?\s*(\d{1,2})(:\d{2})?$/i;
 let tzIndexCache = null;
 function tzIndex() {
@@ -226,6 +284,9 @@ function resolveTz(input) {
   }
   const idx = tzIndex();
   if (idx.has(key)) return { ok: idx.get(key) };
+  const place = placeIndex.get(fold(s));
+  if (place) return place.length === 1 ? { ok: place[0] }
+    : { err: s + ' has several timezones — pick a city, e.g. ' + place.map(z => z.split('/').pop().replace(/_/g, ' ')).join(', ') + '…' };
   const normKey = key.replace(/\s+/g, '_');
   const subs = IANA.filter(z => z.toLowerCase().includes(normKey));
   if (subs.length === 1) return { ok: subs[0] };
@@ -271,22 +332,22 @@ function tickTimes(t0, winMs) {
   return out;
 }
 
-let zones = ['Asia/Dhaka'];
+const LOCAL = Intl.DateTimeFormat().resolvedOptions().timeZone;
+let zones = LOCAL === 'UTC' ? [] : [LOCAL];
 let cronTz = 'UTC';
 let triggers = [], t0 = 0, winMs = 86400000;
 
 function render() {
-  $("#cronzones").replaceChildren(...[...new Set(["UTC", cronTz, ...zones])].map(z => new Option(z)));
   const list = [{ tz: cronTz, tag: 'cron' }];
   if (cronTz !== 'UTC') list.push({ tz: 'UTC' });
-  for (const z of zones) if (z !== cronTz && z !== 'UTC') list.push({ tz: z, del: true });
+  for (const z of zones) if (z !== cronTz && z !== 'UTC') list.push({ tz: z, del: true, tag: z === LOCAL ? 'your time' : '' });
 
   const rowsEl = $('#rows');
   const svgs = [];
   rowsEl.replaceChildren(...list.map(r => {
     const div = el('div', 'zone' + (r.tag === 'cron' ? ' cronrow' : ''));
     const lab = el('span', 'zlabel');
-    lab.textContent = r.tz + (r.tag ? ' · ' + r.tag : '');
+    lab.textContent = lab.title = r.tz + (r.tag ? ' · ' + r.tag : '');
     const off = el('span', 'zoff');
     off.textContent = gmtLabel(offsetMin(r.tz, Date.now()));
     const clock = el('span', 'zclock');
@@ -341,7 +402,7 @@ function render() {
   }
 
   const tblEl = $('#tbl');
-  if (!triggers.length) { tblEl.replaceChildren(note('no triggers in this window')); return; }
+  if (!triggers.length) { tblEl.replaceChildren(note('No runs in this window. Try a longer one.')); return; }
   const cols = list.map(r => r.tz);
   const table = el('table');
   const hr = el('tr');
@@ -353,8 +414,8 @@ function render() {
     table.append(tr);
   }
   tblEl.replaceChildren(table);
-  if (triggers.length > 10) tblEl.append(note(`showing first 10 of ${triggers.length} triggers`));
-  if (triggers.length === CAP) tblEl.append(note(`capped at ${CAP} marks — this expression fires very often`));
+  if (triggers.length > 10) tblEl.append(note(`Showing the first 10 of ${triggers.length} runs.`));
+  if (triggers.length === CAP) tblEl.append(note(`Stopped counting at ${CAP}. This one runs a lot.`));
 }
 
 function update() {
@@ -363,7 +424,7 @@ function update() {
   const crontzEl = $('#crontz');
   crontzEl.disabled = !!parsed.tz;
   crontzEl.title = parsed.tz ? 'Overridden by CRON_TZ=/TZ= in expression' : '';
-  const r = resolveTz(crontzEl.value);
+  const r = resolveTz(crontzEl.value || crontzEl.placeholder); // empty while focused, see below
   if (parsed.tz) {                     // expression carries CRON_TZ=/TZ= — it wins
     const rt = resolveTz(parsed.tz);
     if (rt.ok) { ctz = rt.ok; crontzEl.value = ctz; } else tzErr = rt.err;
@@ -375,7 +436,19 @@ function update() {
   t0 = Date.now();
   winMs = +$('#win').value;
   triggers = findTriggers(parsed, cronTz, t0, winMs, CAP);
+  const t = triggers[0];
+  $('#next').textContent = t === undefined ? '' : `Next run in ${inWords(t - t0)}: ${localStr(t, LOCAL)} your time`
+    + (cronTz === LOCAL ? '' : ` (${localStr(t, cronTz)} in ${cronTz})`);
+  try { localStorage.setItem('state', JSON.stringify({ cron: $('#cron').value, crontz: crontzEl.value || crontzEl.placeholder, win: $('#win').value, zones })); } catch {}
   render();
+}
+
+function inWords(ms) {
+  const m = Math.round(ms / 60000), h = Math.floor(m / 60);
+  if (m < 1) return 'under a minute';
+  if (m < 60) return m + ' min';
+  if (h < 48) return h + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '');
+  return Math.round(h / 24) + ' days';
 }
 
 let debounce;
@@ -403,12 +476,36 @@ function tick() {
 
 function setTheme(t) {
   document.documentElement.dataset.theme = t;
-  $('#theme').textContent = t === 'dark' ? '☀ Light theme' : '🌙 Dark theme';
+  $('#theme').textContent = t === 'dark' ? 'Light mode' : 'Dark mode';
   try { localStorage.setItem('theme', t); } catch {}
 }
 $('#theme').onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
-setTheme((() => { try { return localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'; } catch { return 'light'; } })());
-$('#tzs').append(...IANA.map(z => new Option(z)));
+setTheme((() => { try { return localStorage.getItem('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); } catch { return 'light'; } })());
+// restore last session; drop any saved zone the browser no longer accepts
+try {
+  const saved = JSON.parse(localStorage.getItem('state'));
+  if (saved) {
+    $('#cron').value = saved.cron; $('#crontz').value = saved.crontz; $('#win').value = saved.win;
+    zones = saved.zones.filter(z => { try { return fmtFor(z); } catch { return false; } });
+  }
+} catch {}
+for (const b of document.querySelectorAll('[data-cron]')) b.onclick = () => { $('#cron').value = b.dataset.cron; update(); };
+$('#tzs').append(...[...PLACES].map(([n, z]) => new Option(z.length > 1 ? 'several timezones' : z[0], n)), ...IANA.map(z => new Option(z)));
+// "runs in" suggestions: the timeline's zones while the field is empty, every zone once the user types.
+// A datalist only suggests entries matching the current text, so the field is emptied on focus.
+function cronList() {
+  const dl = $('#cronzones'), mode = $('#crontz').value ? 'all' : 'timeline';
+  if (dl.dataset.mode === mode) return; // skip rebuilding ~600 options on every keystroke
+  dl.dataset.mode = mode;
+  dl.replaceChildren(...(mode === 'all' ? [...$('#tzs').options].map(o => o.cloneNode(true))
+    : [...new Set(['UTC', cronTz, ...zones])].map(z => new Option(z))));
+}
+$('#crontz').addEventListener('focus', e => {
+  e.target.placeholder = e.target.value; e.target.value = '';
+  $('#cronzones').dataset.mode = ''; cronList(); // zones may have changed since last time
+});
+$('#crontz').addEventListener('input', cronList);
+$('#crontz').addEventListener('blur', e => { if (!e.target.value) e.target.value = e.target.placeholder; });
 $('#add').onclick = addTz;
 $('#addtz').addEventListener('keydown', e => { if (e.key === 'Enter') addTz(); });
 for (const id of ['cron', 'crontz', 'win']) $('#' + id).addEventListener('input', stateChange);
